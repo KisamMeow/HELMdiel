@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-17
+
+### Added
+
+- **A notice on your first gather if you have drops from before HorizonXI 2.1**,
+  with buttons to export them, reset, or keep them.
+
+### Changed
+
+- **Every zone's drop list and Gold Rush/Motherlode ores are emptied for
+  HorizonXI 2.1**, which rebalanced all of them. They will be refilled as the new
+  drops are found.
+- **Findings is off until the lists are back.**
+- **Rates from before 2.1 no longer match the game.** Export CSV keeps a copy,
+  then Reset All Data starts fresh; only your skill and prices stay.
+
 ## [0.31.0] - 2026-10-15
 
 ### Added
@@ -1040,7 +1056,8 @@ Initial public release.
 - The rule that a gather decays *all* other zones for that activity was
   inferred from a two-zone observation.
 
-[Unreleased]: https://github.com/KisamMeow/HELMdiel/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/KisamMeow/HELMdiel/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/KisamMeow/HELMdiel/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/KisamMeow/HELMdiel/compare/v0.30.2...v0.31.0
 [0.30.2]: https://github.com/KisamMeow/HELMdiel/compare/v0.30.1...v0.30.2
 [0.30.1]: https://github.com/KisamMeow/HELMdiel/compare/v0.30.0...v0.30.1

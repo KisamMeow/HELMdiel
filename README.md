@@ -6,7 +6,7 @@ Per-zone fatigue counters, skill levels read from your own skill-up messages,
 drop logging with icons and rarity tiers, a session tally with gil, and CSV
 export.
 
-Ashita v4.30+ addon. Version 0.31.0. Released under GPL-3.0. Coded with help
+Ashita v4.30+ addon. Version 0.32.0. Released under GPL-3.0. Coded with help
 from Claude Opus 5.5.
 
 ## Screenshots
@@ -169,7 +169,8 @@ and flipping it moves every repeat you have ever recorded in or out of your
 rates at once. Either way they are always in your Spoils tally, and hovering
 either tile lists exactly which items came from a node here.
 
-**Each Mining zone shows what its nodes give.** The Gold Rush tile names the
+**Each Mining zone shows what its nodes give, once it is known again after
+2.1.** The Gold Rush tile names the
 ore the node repeats and the Motherlode tile the ore it upgrades to, in gold;
 on the Mining tab the same two names follow the rates. Motherlode can hand out
 ore your skill would not, so its ore can read `Locked` in the grid and still
@@ -279,10 +280,17 @@ Report** copies the list to send to Masuru on the HorizonXI Discord, and
 can hand over an ore below its level. It needs your skill set, in Settings or
 from a skill up.
 
-Every tracked zone has a drop list. **A list is what is known so far, not a
-guarantee it is complete** — several were built by a character below skill
-10, so anything unlocked higher is simply not on them yet. A missing item shows
-up the first time you gather it.
+**HorizonXI 2.1 changed every zone's drops, so the drop lists are empty for
+now** and are being refilled as drops are seen. Until a zone has a list again it
+shows only what you have gathered there, with nothing marked **Not seen** or
+**Locked**, and Findings is switched off.
+
+**Rates from before 2.1 no longer match the game.** If you have any, your first
+gather opens a notice: **Export CSV** keeps a copy, **Reset All Data** starts
+fresh, and **Keep My Data** closes it for good. A reset also clears fatigue,
+Spoils and Lifetime; your skill levels and prices stay. **A list is what is known so far, not a
+guarantee it is complete.** A missing item shows up the first time you gather
+it.
 
 ### Spoils
 
@@ -453,10 +461,9 @@ the skill levels.
 
 ## Feedback
 
-**Every zone has a skill cap and a drop list now**, but most lists are what
-one or two characters have seen rather than everything the zone gives, and
-several were built below skill 10. The most useful thing you can send is a
-drop that is not listed, or the skill level an item unlocks at. Corrections
+**The drop lists are being rebuilt for HorizonXI 2.1.** The most useful thing
+you can send is what a zone gives you now, with your skill at the time, or the
+skill level an item unlocks at. Corrections
 to the message patterns are next, and `/helmdiel debug` output is ideal.
 
 Open an issue at

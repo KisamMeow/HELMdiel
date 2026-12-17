@@ -13,6 +13,7 @@ ui.active_tab = 'Home';
 ui.editing_prices = false;
 ui.armed = nil;
 ui.armed_at = 0;
+ui.notice   = nil;
 
 local actions = T{};
 
@@ -777,12 +778,13 @@ end
 
 local DANGER_SIZE = { 0, 0 };
 
-local function danger_button(label)
+local function danger_button(label, id)
+    id = id or label;
     local now   = os.clock();
-    local armed = (ui.armed == label)
+    local armed = (ui.armed == id)
                   and (now - ui.armed_at) < data.CONFIRM_SECONDS;
 
-    if (ui.armed == label and not armed) then ui.armed = nil; end
+    if (ui.armed == id and not armed) then ui.armed = nil; end
 
     local wide = measure(label);
     local ask  = measure(data.CONFIRM_LABEL);
@@ -795,7 +797,7 @@ local function danger_button(label)
     imgui.PushStyleColor(ImGuiCol_ButtonActive,  data.COLOR_DANGER_ACTIVE);
 
     local pressed = imgui.Button(('%s###%s')
-        :fmt(armed and data.CONFIRM_LABEL or label, label), DANGER_SIZE);
+        :fmt(armed and data.CONFIRM_LABEL or label, id), DANGER_SIZE);
 
     imgui.PopStyleColor(3);
 
@@ -806,7 +808,7 @@ local function danger_button(label)
         return true;
     end
 
-    ui.armed    = label;
+    ui.armed    = id;
     ui.armed_at = now;
     return false;
 end
@@ -1847,6 +1849,8 @@ local function findings_report(charname, count)
 end
 
 local function render_findings(charname)
+    if (not data.REPORT_FINDINGS) then return; end
+
     local count = collect_findings(charname);
     if (count == 0) then return; end
 
@@ -2226,6 +2230,41 @@ local function render_nav(tabs)
     imgui.PopStyleVar(3);
 end
 
+-- New loot pools notice
+local NOTICE_POS = { 0, 0 };
+
+local function notice_due(charname)
+    if (ui.notice == nil or ui.notice ~= charname) then return false; end
+    if (store.old_pools(charname)) then return true; end
+    ui.notice = nil;
+    return false;
+end
+
+local function render_notice(charname)
+    imgui.SetNextWindowPos(NOTICE_POS, ImGuiCond_Appearing);
+
+    if (imgui.Begin('HELMdiel 2.1###HELMdielNotice', nil,
+            ImGuiWindowFlags_NoTitleBar + ImGuiWindowFlags_AlwaysAutoResize)) then
+        imgui.TextColored(data.COLOR_CAPTION, 'HORIZONXI 2.1');
+        imgui.Spacing();
+        imgui.TextColored(data.COLOR_VALUE, 'Every zone\'s drops changed, so your saved rates are out of date.');
+        imgui.TextDisabled('Export a copy, then Reset All Data so new drops do not mix in.');
+        imgui.TextDisabled('Resetting clears drops, rates, fatigue, Spoils and Lifetime.');
+        imgui.TextDisabled('Your skill levels and prices stay.');
+        imgui.Spacing();
+
+        if (success_button('Export CSV###poolsExport')) then actions.export(); end
+        imgui.SameLine(0, px(data.NAV_GAP));
+        if (danger_button('Reset All Data', 'poolsReset')) then actions.reset_all(); end
+        imgui.SameLine(0, px(data.NAV_GAP));
+        if (imgui.Button('Keep My Data')) then
+            store.accept_pools(charname);
+            store.save();
+        end
+    end
+    imgui.End();
+end
+
 function ui.render(charname, curZoneId)
     resources.scan_chunk();
 
@@ -2256,7 +2295,15 @@ function ui.render(charname, curZoneId)
         flags = flags + ImGuiWindowFlags_AlwaysAutoResize;
     end
 
+    local notice = notice_due(charname);
+    if (notice) then flags = flags + ImGuiWindowFlags_NoBringToFrontOnFocus; end
+
     if (imgui.Begin(window_title(charname), nil, flags)) then
+        if (notice) then
+            local wx, wy = imgui.GetWindowPos();
+            NOTICE_POS[1], NOTICE_POS[2] = wx + px(20), wy + px(60);
+        end
+
         if (sheen_fill ~= false) then
             local sx, sy = imgui.GetCursorScreenPos();
             sheen_fill = pcall(window_sheen, sx, sy,
@@ -2278,6 +2325,8 @@ function ui.render(charname, curZoneId)
         end
     end
     imgui.End();
+
+    if (notice) then render_notice(charname); end
 
     if (frame_font ~= nil) then imgui.PopFont(); end
 

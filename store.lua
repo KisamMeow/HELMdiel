@@ -790,6 +790,8 @@ end
 ----------------------------------------
 
 function store.note_gate(activity, zoneId, itemName)
+    if (not data.REPORT_FINDINGS) then return nil; end
+
     local charname = store.char_name();
     local skill    = store.get_skill(charname, activity);
     if (skill == nil) then return nil; end
@@ -1005,6 +1007,26 @@ function store.reset_all()
     local char = ensure_char(charname);
     if (type(kept) == 'table') then char.skill = kept; end
     settings.save();
+end
+
+----------------------------------------
+-- Loot pool version
+----------------------------------------
+
+function store.old_pools(charname)
+    local char = helm_settings.characters[charname];
+    if (char == nil or char.pools == data.POOLS or char.item_log == nil) then return false; end
+
+    for _, zones in pairs(char.item_log) do
+        for _, items in pairs(zones) do
+            if (next(items) ~= nil) then return true; end
+        end
+    end
+    return false;
+end
+
+function store.accept_pools(charname)
+    ensure_char(charname).pools = data.POOLS;
 end
 
 function store.reset_activity(charname, activity)

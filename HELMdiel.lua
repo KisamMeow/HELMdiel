@@ -1,6 +1,6 @@
 addon.name    = 'HELMdiel';
 addon.author  = 'Masuru';
-addon.version = '0.31.0';
+addon.version = '0.32.0';
 addon.desc    = 'Tracks HELM (Harvesting/Excavation/Logging/Mining) regional gathering fatigue on HorizonXI.';
 addon.link    = 'https://github.com/KisamMeow/HELMdiel';
 
@@ -86,6 +86,18 @@ local function report_gate(activity, zoneId, item)
     return name;
 end
 
+
+local function check_pools(activity, zoneId)
+    if (not data.TRACKED_ZONE_SET[activity][zoneId]) then return; end
+
+    local name = store.char_name();
+    if (not store.old_pools(name)) then
+        store.accept_pools(name);
+    elseif (ui.notice ~= name) then
+        ui.notice  = name;
+        ui.visible = true;
+    end
+end
 
 local function match_activity(name)
     if (name == nil) then return nil; end
@@ -286,6 +298,8 @@ ashita.events.register('text_in', 'helmdiel_text_in', function(e)
         state.last_gather_activity = activity;
         state.last_gather_zone     = zoneId;
         state.last_gather_time     = now;
+
+        if (not failed or barren) then check_pools(activity, zoneId); end
 
         local blocked = failed
             and store.is_fatigued(store.char_name(), activity, zoneId);
