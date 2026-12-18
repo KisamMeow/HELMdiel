@@ -80,12 +80,10 @@ end
 local function by_count_then_name(a, b)
     if (a.rank ~= b.rank) then return a.rank < b.rank; end
     if (a.count ~= b.count) then return a.count > b.count; end
-    if (a.needs ~= b.needs) then return (a.needs or 0) < (b.needs or 0); end
     return a.name < b.name;
 end
 
-local PRICE_ROWS    = nil;
-local PRICE_SCANNED = nil;
+local PRICE_ROWS = nil;
 
 local function by_activity_then_name(a, b)
     if (a.order ~= b.order) then return a.order < b.order; end
@@ -262,6 +260,7 @@ local CLIP_MIN = { 0, 0 };
 local CLIP_MAX = { 0, 0 };
 local TEXT_POS = { 0, 0 };
 local ONE      = { 0 };
+local unsaved  = false;
 
 local function tooltip(text)
     if (text:find('%', 1, true) ~= nil) then
@@ -442,6 +441,32 @@ local function render_tiles(count)
     imgui.Dummy(TILE_SIZE);
 end
 
+-- Skill head
+local tool_fill = nil;
+
+local function right_tools(activity, used, x, y, avail)
+    local id = resources.item_id(data.ACTIVITY_TOOLS[activity]);
+    if (id == nil) then return; end
+
+    local count = resources.carried(id);
+    if (count == nil) then return; end
+
+    local label = data.TOOL_HEADS[activity];
+    local text  = ('%d'):fmt(count);
+    local gap   = px(data.CELL_GUTTER);
+    local tw    = measure(text);
+    local left  = x + avail - tw - gap * 0.5 - measure(label);
+    if (left < x + used + gap) then return; end
+
+    local list = imgui.GetWindowDrawList();
+    RIGHT_POS[1] = left;
+    RIGHT_POS[2] = y;
+    list:AddText(RIGHT_POS, imgui.GetColorU32(data.COLOR_CAPTION), label);
+    RIGHT_POS[1] = x + avail - tw;
+    list:AddText(RIGHT_POS, imgui.GetColorU32(
+        count > 0 and data.COLOR_VALUE or data.COLOR_FATIGUED), text);
+end
+
 local function skill_text(charname, activity)
     local skill = store.get_skill(charname, activity);
     return skill == nil and 'unknown' or ('%.1f'):fmt(skill);
@@ -450,20 +475,17 @@ end
 local function render_skill_head(charname, activity)
     local head  = activity:upper();
     local text  = skill_text(charname, activity);
+    local space = px(data.CELL_GUTTER) * 0.5;
     local avail = imgui.GetContentRegionAvail();
     local x, y  = imgui.GetCursorScreenPos();
 
     imgui.TextColored(data.COLOR_CAPTION, head);
+    imgui.SameLine(0, space);
+    imgui.TextColored(data.COLOR_VALUE, text);
 
-    if (right_fill ~= false) then
-        right_fill = pcall(right_text, text, data.COLOR_VALUE, x + avail, y);
-    end
-
-    if (not right_fill) then
-        local hw = measure(head);
-        local vw = measure(text);
-        imgui.SameLine(0, math.max(0, avail - hw - vw));
-        imgui.TextColored(data.COLOR_VALUE, text);
+    if (tool_fill ~= false) then
+        tool_fill = pcall(right_tools, activity,
+                          measure(head) + space + measure(text), x, y, avail);
     end
 end
 
@@ -591,21 +613,19 @@ end
 local PROC_PARTS = {};
 local REPEAT_NAMES = {};
 
-local function node_pair(activity, zoneId)
-    local zones = data.GOLD_RUSH_ITEMS[activity];
-    return zones and zones[zoneId] or nil;
+local function node_name(activity, zoneId, kind)
+    local ore = store.node_ore(activity, zoneId, kind);
+    return ore and resources.item_name(ore) or nil;
 end
 
 local function node_ore(ability, zoneId)
     if (ability.node == nil) then return nil; end
-    local pair = node_pair(ability.activity, zoneId);
-    return pair and pair[ability.node] or nil;
+    return node_name(ability.activity, zoneId, ability.node);
 end
 
-local function node_half(pair, name)
-    if (pair == nil) then return nil; end
-    if (name == pair.rush) then return 'rush'; end
-    if (name == pair.lode) then return 'lode'; end
+local function node_half(rush, lode, name)
+    if (name == rush) then return 'rush'; end
+    if (name == lode) then return 'lode'; end
     return nil;
 end
 
@@ -857,15 +877,23 @@ local function render_item(item, show_icons, art, text_h)
 
     imgui.PopStyleVar(1);
     imgui.EndGroup();
+
+    if (item.low ~= nil and imgui.IsItemHovered()) then
+        tooltip(('Lowest skill seen: %.1f\nAcross all your characters.'):fmt(item.low));
+    end
 end
 
-local SEEN   = {};
-local PROVEN = {};
+local SEEN = {};
 
-local function render_item_list(log, total, charname, activity, zoneId, proven)
+local function lowest(value)
+    if (type(value) == 'number') then return value; end
+    return nil;
+end
+
+local function render_item_list(log, total, charname, activity, zoneId)
     local known = store.zone_items(activity, zoneId);
 
-    if (total == 0 and #known == 0) then
+    if (total == 0 and next(known) == nil) then
         empty('  No gathers recorded yet.');
         return;
     end
@@ -886,14 +914,9 @@ local function render_item_list(log, total, charname, activity, zoneId, proven)
     local seen = SEEN;
     for key in pairs(seen) do seen[key] = nil; end
 
-    local got = PROVEN;
-    for key in pairs(got) do got[key] = nil; end
-    if (proven ~= nil) then
-        for itemName in pairs(proven) do got[resources.item_name(itemName)] = true; end
-    end
-
-    local pair    = node_pair(activity, zoneId);
-    local counted = pair ~= nil and store.count_repeats();
+    local rush    = node_name(activity, zoneId, 'rush');
+    local lode    = node_name(activity, zoneId, 'lode');
+    local counted = (rush ~= nil or lode ~= nil) and store.count_repeats();
     local lost    = data.BARREN_ITEM[activity];
 
     for itemName, count in pairs(log) do
@@ -918,27 +941,23 @@ local function render_item_list(log, total, charname, activity, zoneId, proven)
             slot.text_w = text_width;
             slot.tier   = get_rarity_tier(pct);
             slot.rank   = slot.tier.rank;
-            slot.needs  = nil;
+            slot.low    = lowest(known[itemName]);
             slot.muted  = false;
-            slot.node   = node_half(pair, name);
+            slot.node   = node_half(rush, lode, name);
             slot.gilt   = counted and slot.node ~= nil;
             slot.icon   = show_icons and icons.texture(resources.item_id(itemName)) or nil;
             items[count_n] = slot;
         end
     end
 
-    local skill = store.get_skill(charname, activity);
-    for _, entry in ipairs(known) do
-        local shown = resources.item_name(entry.name);
+    local unseen = data.TIER_UNSEEN;
+    for itemName, low in pairs(known) do
+        local shown = resources.item_name(itemName);
         if (not seen[shown]) then
-            local locked = entry.skill;
-            if (got[shown] or (locked ~= nil and skill ~= nil and skill >= locked)) then
-                locked = nil;
-            end
-            local label  = locked and ('Locked (%d)'):fmt(locked) or 'Not seen';
+            seen[shown] = true;
 
             local shown_w = measure(shown);
-            local label_w = measure(label);
+            local label_w = measure(unseen.name);
             local text_width = math.max(shown_w, label_w);
             if (text_width > widest) then widest = text_width; end
 
@@ -946,15 +965,15 @@ local function render_item_list(log, total, charname, activity, zoneId, proven)
             local slot = pooled(SLOTS, count_n);
             slot.name   = shown;
             slot.count  = 0;
-            slot.label  = label;
+            slot.label  = unseen.name;
             slot.text_w = text_width;
-            slot.tier   = locked and data.TIER_LOCKED or data.TIER_UNSEEN;
-            slot.rank   = slot.tier.rank;
-            slot.needs  = locked;
+            slot.tier   = unseen;
+            slot.rank   = unseen.rank;
+            slot.low    = lowest(low);
             slot.muted  = true;
-            slot.node   = node_half(pair, shown);
+            slot.node   = node_half(rush, lode, shown);
             slot.gilt   = false;
-            slot.icon   = show_icons and icons.texture(resources.item_id(entry.name)) or nil;
+            slot.icon   = show_icons and icons.texture(resources.item_id(itemName)) or nil;
             items[count_n] = slot;
         end
     end
@@ -1172,7 +1191,8 @@ local function home_gil_tip(charname, activity, zoneId, total)
 end
 
 local function gil_color(activity, zoneId)
-    if (node_pair(activity, zoneId) ~= nil and store.count_repeats()) then
+    if (store.count_repeats() and (store.node_ore(activity, zoneId, 'rush') ~= nil
+            or store.node_ore(activity, zoneId, 'lode') ~= nil)) then
         return data.COLOR_GOLD;
     end
     return data.COLOR_SKILLUP;
@@ -1228,7 +1248,7 @@ local function render_activity(charname, activity, curZoneId, zoneName)
     if (mode == 'Normal') then imgui.Spacing(); return; end
 
     imgui.Spacing();
-    render_item_list(log, total, charname, activity, curZoneId, ever);
+    render_item_list(log, total, charname, activity, curZoneId);
     imgui.Spacing();
 end
 
@@ -1267,32 +1287,43 @@ local PRICE_BUFFER = {};
 local VENDOR_HINT  = 'On: a vendor price. Off: an auction house one.\n'
                   .. 'Zone rates show every drop sold to an NPC in brackets.';
 
+local function add_price_rows(rows, order, activity, names)
+    for _, key in ipairs(names) do
+        rows[#rows + 1] = {
+            key      = key,
+            name     = resources.item_name(key),
+            activity = activity,
+            order    = order,
+            legacy   = data.LEGACY_SET[activity][key] == true,
+            id       = ('##hhprice%s%s'):fmt(activity, key),
+        };
+    end
+end
+
 local function price_rows()
     local scanned = resources.scan_done();
-    if (PRICE_ROWS ~= nil and PRICE_SCANNED == scanned) then return PRICE_ROWS; end
+    local stamp   = store.pool_stamp();
+    local rows    = PRICE_ROWS;
+    if (rows ~= nil and rows.scanned == scanned and rows.stamp == stamp) then
+        return rows;
+    end
 
-    local rows = {};
+    rows = { scanned = scanned, stamp = stamp };
     for order, activity in ipairs(data.PRICE_BLOCKS) do
-        for _, key in ipairs(store.priced_items(activity)) do
-            rows[#rows + 1] = {
-                key      = key,
-                name     = resources.item_name(key),
-                activity = activity,
-                order    = order,
-                legacy   = data.LEGACY_SET[activity][key] == true,
-                id       = ('##hhprice%s%s'):fmt(activity, key),
-            };
+        add_price_rows(rows, order, activity, store.priced_items(activity));
+        if (activity ~= data.TOOL_KEY) then
+            add_price_rows(rows, order, activity, store.learned_items(activity));
         end
     end
     table.sort(rows, by_activity_then_name);
 
-    PRICE_ROWS, PRICE_SCANNED = rows, scanned;
+    PRICE_ROWS = rows;
     return rows;
 end
 
 local IMPORT_LABEL = "Import Starter Prices";
 local IMPORT_POPUP = '##hhimport';
-local IMPORT_HINT  = 'Starter prices and Vendor marks, as a place to start.';
+local IMPORT_HINT  = 'NPC prices and tool costs, with each item on Vendor.';
 
 local function render_import_popup()
     if (not imgui.BeginPopupModal(IMPORT_POPUP, nil,
@@ -1302,8 +1333,9 @@ local function render_import_popup()
 
     imgui.TextColored(data.COLOR_CAPTION, 'IMPORT PRICES');
     imgui.Spacing();
-    imgui.TextColored(data.COLOR_VALUE, 'Import the starter prices and Vendor marks?');
-    imgui.TextDisabled('Import All replaces every price and mark on the list.');
+    imgui.TextColored(data.COLOR_VALUE, 'Import NPC prices and tool costs?');
+    imgui.TextDisabled('Every item they price is set to Vendor.');
+    imgui.TextDisabled('Import All replaces any price you set for them.');
     imgui.TextDisabled('Unpriced Only fills just the items still at 0.');
     imgui.Spacing();
 
@@ -1379,6 +1411,7 @@ local function render_price_editor()
             PRICE_BUFFER[1] = store.get_price(item.activity, item.key);
             if (imgui.InputInt(item.id, PRICE_BUFFER, 0, 0)) then
                 store.set_price(item.activity, item.key, PRICE_BUFFER[1]);
+                unsaved = true;
             end
             if (item.activity ~= data.TOOL_KEY) then
                 imgui.SameLine(0, px(data.CELL_GUTTER));
@@ -1399,7 +1432,7 @@ local function render_price_editor()
     end
     imgui.SameLine(0, px(data.NAV_GAP));
     hint('Saved as you type.');
-    if (resources.scan_done() and store.starter() ~= nil) then
+    if (resources.scan_done()) then
         if (imgui.Button(IMPORT_LABEL)) then
             imgui.OpenPopup(IMPORT_POPUP);
         end
@@ -1809,75 +1842,8 @@ local function activity_pairs()
     return widest;
 end
 
--- Findings
-local FINDINGS, FINDING_SLOTS = {}, {};
-
-local function by_order_then_item(a, b)
-    if (a.order ~= b.order) then return a.order < b.order; end
-    return a.item < b.item;
-end
-
-local function collect_findings(charname)
-    local n = 0;
-    for a, activity in ipairs(data.ACTIVITIES) do
-        for z, zone in ipairs(data.TRACKED_ZONES[activity]) do
-            for item, found in pairs(store.get_findings(charname, activity, zone.id)) do
-                if (not found.cleared) then
-                    n = n + 1;
-                    local slot = pooled(FINDING_SLOTS, n);
-                    slot.order, slot.item = a * 100 + z, item;
-                    slot.activity, slot.zone = activity, zone.name;
-                    slot.skill, slot.gate, slot.date = found.skill, found.gate, found.date;
-                    FINDINGS[n] = slot;
-                end
-            end
-        end
-    end
-    for index = n + 1, #FINDINGS do FINDINGS[index] = nil; end
-    table.sort(FINDINGS, by_order_then_item);
-    return n;
-end
-
-local function findings_report(charname, count)
-    local lines = { ('HELMdiel %s findings for %s'):fmt(title_version or '?', charname) };
-    for index = 1, count do
-        local f = FINDINGS[index];
-        lines[#lines + 1] = ('%s - %s (%s) - gathered at %.1f, listed from %d - %s')
-            :fmt(f.item, f.zone, f.activity, f.skill, f.gate, f.date or '?');
-    end
-    return table.concat(lines, '\n');
-end
-
-local function render_findings(charname)
-    if (not data.REPORT_FINDINGS) then return; end
-
-    local count = collect_findings(charname);
-    if (count == 0) then return; end
-
-    caption('FINDINGS');
-    for index = 1, count do
-        local f = FINDINGS[index];
-        imgui.Text(('%s, %s'):fmt(f.item, f.zone));
-        imgui.TextDisabled(('%s %.1f, listed from %d'):fmt(f.activity, f.skill, f.gate));
-    end
-    imgui.Spacing();
-
-    if (imgui.Button('Copy Report')) then
-        imgui.SetClipboardText(findings_report(charname, count));
-        actions.copied_findings();
-    end
-    hint('Copies these for Masuru on the HorizonXI Discord.');
-    imgui.SameLine(0, px(data.NAV_GAP));
-    if (imgui.Button('Clear##findings')) then
-        store.clear_findings(charname);
-    end
-    hint('Empties the list. None of these alert again.');
-end
-
 local function render_settings(charname)
     local widest = activity_pairs();
-
-    render_findings(charname);
 
     caption('DISPLAY');
 
@@ -1944,6 +1910,7 @@ local function render_settings(charname)
     local opacity = ONE;
     if (imgui.SliderFloat('Opacity', opacity, data.OPACITY_MIN, data.OPACITY_MAX, '%.2f')) then
         store.set_window_opacity(opacity[1]);
+        unsaved = true;
     end
     imgui.PopItemWidth();
     hint('Window background.');
@@ -1982,7 +1949,7 @@ local function render_settings(charname)
         local buffer = ONE;
         if (imgui.InputFloat(activity, buffer, 0, 0, '%.1f')) then
             store.set_skill(charname, activity, math.max(0, buffer[1]));
-            store.save();
+            unsaved = true;
         end
         if (index % 2 == 1) then
             imgui.SameLine(0, widest - measure(activity) + px(data.CELL_GUTTER));
@@ -2042,10 +2009,10 @@ local function render_settings(charname)
 
     imgui.Spacing();
 
-    if (danger_button('Reset All Data')) then
+    if (danger_button('Reset Data')) then
         actions.reset_all();
     end
-    hint('Clears everything for this character but skill levels.');
+    hint('Clears everything for this character but skill levels.\nPrices and drop pools are shared, so they stay.');
     imgui.Spacing();
 end
 
@@ -2248,14 +2215,14 @@ local function render_notice(charname)
         imgui.TextColored(data.COLOR_CAPTION, 'HORIZONXI 2.1');
         imgui.Spacing();
         imgui.TextColored(data.COLOR_VALUE, 'Every zone\'s drops changed, so your saved rates are out of date.');
-        imgui.TextDisabled('Export a copy, then Reset All Data so new drops do not mix in.');
+        imgui.TextDisabled('Export a copy, then Reset Data so new drops do not mix in.');
         imgui.TextDisabled('Resetting clears drops, rates, fatigue, Spoils and Lifetime.');
         imgui.TextDisabled('Your skill levels and prices stay.');
         imgui.Spacing();
 
         if (success_button('Export CSV###poolsExport')) then actions.export(); end
         imgui.SameLine(0, px(data.NAV_GAP));
-        if (danger_button('Reset All Data', 'poolsReset')) then actions.reset_all(); end
+        if (danger_button('Reset Data', 'poolsReset')) then actions.reset_all(); end
         imgui.SameLine(0, px(data.NAV_GAP));
         if (imgui.Button('Keep My Data')) then
             store.accept_pools(charname);
@@ -2267,6 +2234,11 @@ end
 
 function ui.render(charname, curZoneId)
     resources.scan_chunk();
+
+    if (unsaved and not imgui.IsAnyItemActive()) then
+        unsaved = false;
+        store.save();
+    end
 
     if (not ui.visible) then return; end
 

@@ -6,7 +6,7 @@ Per-zone fatigue counters, skill levels read from your own skill-up messages,
 drop logging with icons and rarity tiers, a session tally with gil, and CSV
 export.
 
-Ashita v4.30+ addon. Version 0.32.0. Released under GPL-3.0. Coded with help
+Ashita v4.30+ addon. Version 0.33.0. Released under GPL-3.0. Coded with help
 from Claude Opus 5.5.
 
 ## Screenshots
@@ -96,7 +96,7 @@ Home covers only the zone you are standing in. Zones with two activities
 (Yuhtunga and Yhoator Jungle) get a section for each.
 
 ```
-HARVESTING                                                31.3
+HARVESTING 31.3                                     SICKLES 12
 
 Giddeus                                              241 / 300
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -107,6 +107,9 @@ Giddeus                                              241 / 300
 
 Skill starts as `unknown`, because the game only reports it when it goes *up*.
 Type it into Settings or wait for your next skill up.
+
+**The right of each heading counts that activity's tool** in your main
+inventory, and turns red at 0.
 
 **Items Collected** is what you have gathered here **this session**, and the
 grid under it is rated against that, so Home always describes the run you are
@@ -154,7 +157,7 @@ for it either.
 These rates divide into your whole drop history rather than this session, since
 a session is far too small a sample to measure an ability that fires a few
 percent of the time. They start from 0.9.6, so **if you gathered before then,
-use Reset All Data for an accurate rate**, after exporting if you want to keep
+use Reset Data for an accurate rate**, after exporting if you want to keep
 the drop data.
 
 ### Gold Rush and Motherlode
@@ -169,12 +172,10 @@ and flipping it moves every repeat you have ever recorded in or out of your
 rates at once. Either way they are always in your Spoils tally, and hovering
 either tile lists exactly which items came from a node here.
 
-**Each Mining zone shows what its nodes give, once it is known again after
-2.1.** The Gold Rush tile names the
-ore the node repeats and the Motherlode tile the ore it upgrades to, in gold;
-on the Mining tab the same two names follow the rates. Motherlode can hand out
-ore your skill would not, so its ore can read `Locked` in the grid and still
-drop. While Count Gold Rush/Motherlode Drops is on, those two ores'
+**Each Mining zone shows what its nodes give, once a run has been seen there.**
+The Gold Rush tile names the ore the node repeats and the Motherlode tile the
+ore it upgrades to, in gold; on the Mining tab the same two names follow the
+rates. While Count Gold Rush/Motherlode Drops is on, those two ores'
 percentages draw in gold, because node repeats are in the figure, and so does
 the zone's Gil/hr, for the same reason.
 
@@ -266,31 +267,18 @@ Items sort by how often they drop. **The percentages are only as good as your
 sample** — twenty gathers will show wildly misleading tiers; give it a few
 hundred.
 
-**Items you have not found yet are listed too**, in grey below the rest, so a
-zone shows what it can give rather than only what it has given: **Not seen**
-means it drops here and you have not got one — this session on Home, ever on an
-activity tab — and **Locked (10)** means it needs that skill level first.
-Anything you have ever gathered here never reads as locked, whatever your skill
-says, because gathering it is proof you can.
-
-**A drop below its listed level means the list is wrong**, and HELMdiel says so
-once in chat, then keeps it under **Findings** at the top of Settings. **Copy
-Report** copies the list to send to Masuru on the HorizonXI Discord, and
-**Clear** empties it. Gold Rush and Motherlode drops never count, since a node
-can hand over an ore below its level. It needs your skill set, in Settings or
-from a skill up.
-
-**HorizonXI 2.1 changed every zone's drops, so the drop lists are empty for
-now** and are being refilled as drops are seen. Until a zone has a list again it
-shows only what you have gathered there, with nothing marked **Not seen** or
-**Locked**, and Findings is switched off.
+**HELMdiel learns each zone's drops as you gather them**, since HorizonXI 2.1
+changed every one. They go in `Ashita/config/addons/HELMdiel/pools.lua`, which
+all your characters share and no reset touches. Anything in a zone's pool that
+you have not got is listed too, in grey below the rest, as **Not seen** — this
+session on Home, ever on an activity tab. **Hover an item for the lowest skill
+it has dropped at** on any of your characters. A pool is only what has been
+seen so far, so a missing item shows up the first time it drops.
 
 **Rates from before 2.1 no longer match the game.** If you have any, your first
-gather opens a notice: **Export CSV** keeps a copy, **Reset All Data** starts
+gather opens a notice: **Export CSV** keeps a copy, **Reset Data** starts
 fresh, and **Keep My Data** closes it for good. A reset also clears fatigue,
-Spoils and Lifetime; your skill levels and prices stay. **A list is what is known so far, not a
-guarantee it is complete.** A missing item shows up the first time you gather
-it.
+Spoils and Lifetime; your skill levels, prices and pools stay.
 
 ### Spoils
 
@@ -340,7 +328,7 @@ covers exactly what **Reset Session** beside it throws away, and nothing else.
 
 **Lifetime is everything this character has ever gathered**, less every tool it
 has broken, and it is the one figure here that a session reset leaves alone —
-only Reset All Data clears it. It is priced at what your items are worth
+only Reset Data clears it. It is priced at what your items are worth
 **now**, not at what they were worth when you gathered them, so it moves
 whenever you change a price. That is deliberate: it means pricing an item today
 corrects everything you gathered before you got round to it.
@@ -348,24 +336,27 @@ corrects everything you gathered before you got round to it.
 **Prices are yours to set**, since the game does not tell addons what anything
 sells for. **Edit Prices** lists every gatherable item with a box beside it,
 grouped by activity, plus a **Tools** block for the sickle, pickaxe and
-hatchet. They save as you type, are shared by all your
-characters, and **no reset clears them**; anything unpriced counts as 0. An
+hatchet. They save as you type, each character keeps its own,
+and **no reset clears them**; anything unpriced counts as 0. An
 item showing **(?)** instead of a box has a name your game does not
-recognise — tell me which and it is a one-line fix.
+recognise — tell me which and it is a one-line fix. **A drop the list lacks
+joins it the first time you gather one**, under its activity, so items new in
+2.1 can be priced too.
 
-**Import Starter Prices**, beside Done, fills the list from a starter set of
-prices and Vendor marks, as a place to start. It asks first: **Import All**
-replaces every price and mark it has one for, and **Unpriced Only** fills just
-the items still at 0. The set ships with the addon and is refreshed from time
-to time.
+**Import Starter Prices**, beside Done, fills the list with NPC sell prices, as
+a Jeuno vendor pays at max fame, and tool costs, and ticks Vendor on every item
+it prices. It asks first: **Import All** replaces every price and mark it has
+one for, and **Unpriced Only** fills just the items still at 0. Items an NPC
+will not buy are left alone. **A new character starts with these filled in**,
+so the button is for characters that already had a price list.
 
 **Tick Vendor beside an item** to mark it as something you just sell to an NPC.
 Tools have no such box, since you never carry one home.
 Those items read grey in the Spoils list while everything else reads white, so
 what is actually worth carrying stands out. **Hide Vendor Items** on the Spoils
 tab drops them from the list entirely — they still count towards Net Gil and
-Per Hour, since hiding is only a view filter. Vendor marks are shared by all
-your characters and no reset clears them, same as the prices.
+Per Hour, since hiding is only a view filter. Each character keeps its own
+Vendor marks and no reset clears them, same as the prices.
 
 ## Settings
 
@@ -416,8 +407,8 @@ gathered at. Your name comes off the filename too.
 - **Reset Gather/Skill Ups** clears the Home counters and the Spoils tab, and
   starts a new session. Fatigue, drop history, skill levels and special skill
   counts are kept, since those last two are measured against the drop history.
-- **Reset All Data** clears everything for this character except skill
-  levels, which no reset touches.
+- **Reset Data** clears everything for this character except skill levels,
+  which no reset touches. Prices and pools are shared, so they stay.
 
 ## Detection
 
@@ -451,7 +442,8 @@ drops are not logged.
 Data is stored per character at
 `Ashita/config/addons/HELMdiel/<Character>_<id>/settings.lua`. Deleting that
 file resets the character, same as `/helmdiel reset all` but without keeping
-the skill levels.
+the skill levels. Zone drops are shared, in `Ashita/config/addons/HELMdiel/pools.lua`;
+if HELMdiel says it cannot read that file, fix or remove it and reload.
 
 ## Known limitations
 
@@ -461,10 +453,10 @@ the skill levels.
 
 ## Feedback
 
-**The drop lists are being rebuilt for HorizonXI 2.1.** The most useful thing
-you can send is what a zone gives you now, with your skill at the time, or the
-skill level an item unlocks at. Corrections
-to the message patterns are next, and `/helmdiel debug` output is ideal.
+**The most useful thing you can send is what a zone gives you since HorizonXI
+2.1**, which your `pools.lua` lists with the lowest skill each item dropped at.
+Corrections to the message patterns are next, and `/helmdiel debug` output is
+ideal.
 
 Open an issue at
 [github.com/KisamMeow/HELMdiel/issues](https://github.com/KisamMeow/HELMdiel/issues),

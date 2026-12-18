@@ -115,6 +115,37 @@ function resources.node_gone(index, serverId)
     return math.floor(flags / data.RENDER_VISIBLE) % 2 == 0;
 end
 
+local CARRIED    = {};
+local carried_at = nil;
+local carried_ok = false;
+
+local function read_inventory()
+    local bag = AshitaCore:GetMemoryManager():GetInventory();
+    local max = bag:GetContainerCountMax(data.INVENTORY_BAG);
+    if (max == nil or max <= 0) then return false; end
+
+    for id in pairs(CARRIED) do CARRIED[id] = 0; end
+    for index = 1, max do
+        local item = bag:GetContainerItem(data.INVENTORY_BAG, index);
+        if (item ~= nil and item.Id ~= 0) then
+            CARRIED[item.Id] = (CARRIED[item.Id] or 0) + item.Count;
+        end
+    end
+    return true;
+end
+
+function resources.carried(id)
+    local now = os.clock();
+    if (carried_at == nil or now - carried_at >= data.INVENTORY_SECONDS) then
+        carried_at = now;
+        local ok, read = pcall(read_inventory);
+        carried_ok = ok and read;
+    end
+
+    if (not carried_ok) then return nil; end
+    return CARRIED[id] or 0;
+end
+
 function resources.scan_done()
     return item_scan_done;
 end

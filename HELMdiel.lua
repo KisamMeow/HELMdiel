@@ -1,6 +1,6 @@
 addon.name    = 'HELMdiel';
 addon.author  = 'Masuru';
-addon.version = '0.32.0';
+addon.version = '0.33.0';
 addon.desc    = 'Tracks HELM (Harvesting/Excavation/Logging/Mining) regional gathering fatigue on HorizonXI.';
 addon.link    = 'https://github.com/KisamMeow/HELMdiel';
 
@@ -40,7 +40,8 @@ local state = T{
     last_item_zone       = nil,
     last_item_time       = 0,
     last_item_repeat     = false,
-    last_item_found      = nil,
+    last_item_was        = nil,
+    repeat_kind          = nil,
 };
 
 local recent_break       = {};
@@ -72,21 +73,6 @@ local function err(text)
     print(chat.header(addon.name):append(chat.error(text)));
 end
 
-local function warn(text)
-    print(chat.header(addon.name):append(chat.warning(text)));
-end
-
-local function report_gate(activity, zoneId, item)
-    local name, found = store.note_gate(activity, zoneId, item);
-    if (name == nil) then return; end
-    warn(('%s dropped at %s %.1f in %s, below its listed gate of %d.')
-        :fmt(name, activity, found.skill, resources.zone_name(zoneId), found.gate));
-    warn(('Worth reporting to %s. Settings, under Findings, can copy it.')
-        :fmt(data.REPORT_TO));
-    return name;
-end
-
-
 local function check_pools(activity, zoneId)
     if (not data.TRACKED_ZONE_SET[activity][zoneId]) then return; end
 
@@ -117,6 +103,7 @@ local function clear_run()
     state.repeat_item     = nil;
     state.repeat_node     = nil;
     state.repeat_node_index = nil;
+    state.repeat_kind     = nil;
 end
 
 local function node_now(now)
@@ -152,16 +139,10 @@ local function claim_last(activity, zoneId, proc_name, now)
     if ((now - state.last_item_time) >= data.NODE_WINDOW_SECONDS) then return; end
 
     store.claim_repeat(activity, zoneId, state.last_item);
+    store.restore_drop(activity, zoneId, state.last_item, state.last_item_was);
     state.last_item_repeat = true;
     if (state.debug) then
-        msg(('[repeat] %s counted with the run it started'):fmt(state.last_item));
-    end
-
-    local found = state.last_item_found;
-    if (found ~= nil) then
-        store.forget_finding(activity, zoneId, found);
-        state.last_item_found = nil;
-        warn(('%s came with the %s, so it is not a finding after all.'):fmt(found, proc_name));
+        msg(('[repeat] %s counted with the %s run it started'):fmt(state.last_item, proc_name));
     end
 end
 
@@ -253,6 +234,7 @@ ashita.events.register('text_in', 'helmdiel_text_in', function(e)
             state.repeat_node       = node_now(now);
             state.repeat_node_index = state.node_index;
             state.repeat_time     = now;
+            state.repeat_kind     = data.PROC_BY_NAME[proc_name].node;
         end
         if (not data.PROC_SWINGS[proc_name]) then return; end
     end
@@ -331,8 +313,12 @@ ashita.events.register('text_in', 'helmdiel_text_in', function(e)
             local item = detect.clean_item_name(detect.extract_after(text, matched));
 
             local repeated = in_run(activity, zoneId, item, now);
+            local tracked  = data.TRACKED_ZONE_SET[activity][zoneId];
 
             if (repeated) then
+                if (tracked and state.repeat_item == nil and state.repeat_kind ~= nil) then
+                    store.note_node(activity, zoneId, state.repeat_kind, item);
+                end
                 state.repeat_item = item;
                 state.repeat_time = now;
                 if (state.debug) then
@@ -344,13 +330,18 @@ ashita.events.register('text_in', 'helmdiel_text_in', function(e)
                 clear_run();
             end
 
-            if (data.TRACKED_ZONE_SET[activity][zoneId]) then
+            if (tracked) then
                 store.register_item_gather(activity, zoneId, item, repeated);
-                local found = nil;
-                if (not repeated) then found = report_gate(activity, zoneId, item); end
+                local was = nil;
+                if (not repeated) then
+                    was = store.note_drop(activity, zoneId, item);
+                    if (was == nil and state.debug) then
+                        msg(('[pool] %s is new here'):fmt(item));
+                    end
+                end
                 state.last_item, state.last_item_activity = item, activity;
                 state.last_item_zone, state.last_item_time = zoneId, now;
-                state.last_item_repeat, state.last_item_found = repeated, found;
+                state.last_item_repeat, state.last_item_was = repeated, was;
 
                 if (store.auto_show() and store.reveal_activity(activity)) then
                     msg(('%s was hidden and is showing again.'):fmt(activity));
@@ -413,7 +404,8 @@ local function clear_detection_state()
     state.last_item_zone       = nil;
     state.last_item_time       = 0;
     state.last_item_repeat     = false;
-    state.last_item_found      = nil;
+    state.last_item_was        = nil;
+    state.repeat_kind          = nil;
 
     recent_break       = {};
     recent_proc        = {};
@@ -454,13 +446,9 @@ local function import_prices(only_unpriced)
     msg(('Imported %d price%s.'):fmt(count, count == 1 and '' or 's'));
 end
 
-local function copied_findings()
-    msg(('Findings copied. Paste them to %s.'):fmt(data.REPORT_TO));
-end
-
 ui.set_actions(T{ reset_session = reset_session, reset_all = reset_all,
                   export = export_csv, export_spoils = export_spoils,
-                  import_prices = import_prices, copied_findings = copied_findings });
+                  import_prices = import_prices });
 ui.set_title(addon.version);
 
 ashita.events.register('d3d_present', 'helmdiel_present', function()
@@ -478,6 +466,8 @@ ashita.events.register('d3d_present', 'helmdiel_present', function()
             store.zone_in(name, zoneId);
         end
     end
+
+    if (name ~= 'unknown') then store.seed_prices(); end
 
     ui.render(name, zoneId);
 end);
@@ -511,15 +501,11 @@ ashita.events.register('command', 'helmdiel_command', function(e)
     elseif (sub == 'names') then
         local wrong = 0;
         for _, activity in ipairs(data.ACTIVITIES) do
-            for zoneId, entries in pairs(data.ZONE_ITEMS[activity] or T{}) do
-                for _, entry in ipairs(entries) do
-                    local shown = resources.item_name(entry.name);
-                    if (shown ~= entry.name) then
-                        wrong = wrong + 1;
-                        msg(('%s %s: %s -> %s')
-                            :fmt(activity, resources.zone_name(zoneId),
-                                 entry.name, shown));
-                    end
+            for _, name in ipairs(data.PRICE_NAMES[activity]) do
+                local shown = resources.item_name(name);
+                if (shown ~= name) then
+                    wrong = wrong + 1;
+                    msg(('%s: %s -> %s'):fmt(activity, name, shown));
                 end
             end
         end
@@ -588,6 +574,11 @@ ashita.events.register('load', 'helmdiel_load', function()
         err(('Could not load %s. Using the default font.'):fmt(data.FONT_PATH));
     end
     msg(('v%s loaded. Use /helmdiel debug to calibrate message detection.'):fmt(addon.version));
+
+    if (store.pools_broken()) then
+        err(('Could not read %s, so new drops will not be saved to it. '
+             .. 'Fix or remove the file, then reload.'):fmt(data.POOL_FILE));
+    end
 end);
 
 ashita.events.register('unload', 'helmdiel_unload', function()

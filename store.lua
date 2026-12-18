@@ -24,7 +24,10 @@ local default_settings = T{
     },
 };
 
+local seed_due = false;
+
 local function normalise(s)
+    seed_due     = s.prices == nil;
     s.characters = s.characters or T{};
     s.activities = s.activities or T{};
     s.window     = s.window or T{};
@@ -54,8 +57,127 @@ local function zone_key(zoneId)
     return key;
 end
 
+----------------------------------------
+-- Item pools file
+----------------------------------------
+
+local pool_all    = {};
+local pool_dirty  = false;
+local pool_broken = false;
+local pool_stamp  = 0;
+
+local function pool_path()
+    return store.config_path() .. data.POOL_FILE;
+end
+
+local function clean_pool(value, depth)
+    if (depth == 0) then
+        if (value == true or (type(value) == 'number' and value >= 0)) then return value; end
+        return nil;
+    end
+    if (type(value) ~= 'table') then return nil; end
+
+    local out = {};
+    for raw, inner in pairs(value) do
+        local key = raw;
+        if (depth == 2) then
+            key = tonumber(raw);
+        elseif (type(raw) ~= 'string') then
+            key = nil;
+        end
+        local kept = nil;
+        if (key ~= nil) then kept = clean_pool(inner, depth - 1); end
+        if (kept ~= nil) then out[key] = kept; end
+    end
+    return out;
+end
+
+local function by_key(a, b)
+    local ta, tb = type(a), type(b);
+    if (ta ~= tb) then return ta < tb; end
+    return a < b;
+end
+
+local function write_value(out, value, indent)
+    local kind = type(value);
+    if (kind == 'string') then
+        out[#out + 1] = ('%q'):format(value);
+        return;
+    elseif (kind == 'number') then
+        out[#out + 1] = ('%.14g'):format(value);
+        return;
+    elseif (kind ~= 'table') then
+        out[#out + 1] = tostring(value);
+        return;
+    end
+
+    local keys = {};
+    for key in pairs(value) do keys[#keys + 1] = key; end
+    table.sort(keys, by_key);
+
+    local inner = indent .. '    ';
+    out[#out + 1] = '{\n';
+    for _, key in ipairs(keys) do
+        out[#out + 1] = inner;
+        if (type(key) == 'number') then
+            out[#out + 1] = ('[%.14g] = '):format(key);
+        else
+            out[#out + 1] = ('[%q] = '):format(key);
+        end
+        write_value(out, value[key], inner);
+        out[#out + 1] = ',\n';
+    end
+    out[#out + 1] = indent .. '}';
+end
+
+local function write_pools()
+    if (pool_broken) then return; end
+
+    local out = { 'return ' };
+    write_value(out, pool_all, '');
+    out[#out + 1] = '\n';
+
+    local ok, handle = pcall(io.open, pool_path(), 'wb');
+    if (not ok or handle == nil) then return; end
+    handle:write(table.concat(out));
+    handle:close();
+    pool_dirty = false;
+end
+
+function store.load_pools()
+    pool_all, pool_dirty, pool_broken = {}, false, false;
+    pool_stamp = pool_stamp + 1;
+
+    local ok, handle = pcall(io.open, pool_path(), 'rb');
+    if (not ok or handle == nil) then return true; end
+    local text = handle:read('*a');
+    handle:close();
+    if (text == nil or text:find('%S') == nil) then return true; end
+
+    local chunk = load(text, '=pools', 't', {});
+    local done, value = false, nil;
+    if (chunk ~= nil) then done, value = pcall(chunk); end
+
+    value = done and clean_pool(value, 5) or nil;
+    if (value == nil) then
+        pool_broken = true;
+        return false;
+    end
+    pool_all = value;
+    return true;
+end
+
+function store.pools_broken()
+    return pool_broken;
+end
+
+function store.pool_stamp()
+    return pool_stamp;
+end
+
 function store.save()
     settings.save();
+    if (pool_dirty) then write_pools(); end
 end
 
 function store.player()
@@ -306,7 +428,6 @@ end
 function store.set_window_opacity(value)
     if (type(value) ~= 'number') then return; end
     helm_settings.window.opacity = clamp_opacity(value);
-    settings.save();
 end
 
 ----------------------------------------
@@ -776,61 +897,83 @@ function store.reset_spoils()
 end
 
 ----------------------------------------
--- Known zone drops
+-- Item pools
 ----------------------------------------
+
+local function pool_zone(part, activity, zoneId)
+    local pools = pool_all[data.POOLS];
+    local group = pools and pools[part];
+    local zones = group and group[activity];
+    return zones and zones[zoneId];
+end
+
+local function ensure_pool_zone(part, activity, zoneId)
+    local pools = pool_all[data.POOLS] or {};
+    pool_all[data.POOLS] = pools;
+    local group = pools[part] or {};
+    pools[part] = group;
+    local zones = group[activity] or {};
+    group[activity] = zones;
+    local zone = zones[zoneId] or {};
+    zones[zoneId] = zone;
+    return zone;
+end
 
 function store.zone_items(activity, zoneId)
-    local group = data.ZONE_ITEMS[activity];
-    if (group == nil) then return EMPTY_LOG; end
-    return group[zoneId] or EMPTY_LOG;
+    return pool_zone('items', activity, zoneId) or EMPTY_LOG;
 end
 
-----------------------------------------
--- Findings
-----------------------------------------
+function store.note_drop(activity, zoneId, itemName)
+    local skill = store.get_skill(store.char_name(), activity);
+    local zone  = ensure_pool_zone('items', activity, zoneId);
+    local was   = zone[itemName];
+    local now   = was;
 
-function store.note_gate(activity, zoneId, itemName)
-    if (not data.REPORT_FINDINGS) then return nil; end
+    if (skill ~= nil) then
+        skill = math.floor(skill * 10 + 0.5) / 10;
+        if (type(was) ~= 'number' or skill < was) then now = skill; end
+    elseif (was == nil) then
+        now = true;
+    end
 
-    local charname = store.char_name();
-    local skill    = store.get_skill(charname, activity);
-    if (skill == nil) then return nil; end
+    if (now ~= was) then
+        zone[itemName] = now;
+        pool_dirty = true;
+        if (was == nil) then pool_stamp = pool_stamp + 1; end
+    end
+    return was;
+end
 
-    local shown = resources.item_name(itemName);
-    for _, entry in ipairs(store.zone_items(activity, zoneId)) do
-        if (entry.skill ~= nil and skill < entry.skill
-            and resources.item_name(entry.name) == shown) then
-            local group, key = ensure_zone(charname, 'findings', activity, zoneId, T);
-            local held = group[key][shown];
-            if (held ~= nil and held.gate == entry.skill) then return nil; end
+function store.restore_drop(activity, zoneId, itemName, was)
+    local zone = pool_zone('items', activity, zoneId);
+    if (zone == nil or zone[itemName] == was) then return; end
+    zone[itemName] = was;
+    pool_dirty = true;
+    if (was == nil) then pool_stamp = pool_stamp + 1; end
+end
 
-            local found = T{ skill = skill, gate = entry.skill, date = os.date('%Y-%m-%d') };
-            group[key][shown] = found;
-            return shown, found;
+function store.note_node(activity, zoneId, kind, itemName)
+    local zone = ensure_pool_zone(kind, activity, zoneId);
+    if (zone[itemName] == nil) then pool_stamp = pool_stamp + 1; end
+    zone[itemName] = (tonumber(zone[itemName]) or 0) + 1;
+    pool_dirty = true;
+end
+
+function store.node_ore(activity, zoneId, kind)
+    local seen = pool_zone(kind, activity, zoneId);
+    if (seen == nil) then return nil; end
+
+    local best, most = nil, 0;
+    for itemName, count in pairs(seen) do
+        if (type(count) == 'number' and count > 0
+            and (count > most or (count == most and itemName < best))) then
+            best, most = itemName, count;
         end
     end
-    return nil;
+    return best;
 end
 
-function store.forget_finding(activity, zoneId, shown)
-    local group, key = ensure_zone(store.char_name(), 'findings', activity, zoneId, T);
-    group[key][shown] = nil;
-end
-
-function store.get_findings(charname, activity, zoneId)
-    return read_zone(charname, 'findings', activity, zoneId, EMPTY_LOG);
-end
-
-function store.clear_findings(charname)
-    local char = helm_settings.characters[charname];
-    if (char == nil or char.findings == nil) then return; end
-    for _, zones in pairs(char.findings) do
-        for _, items in pairs(zones) do
-            for _, found in pairs(items) do found.cleared = true; end
-        end
-    end
-    settings.save();
-end
+store.load_pools();
 
 
 ----------------------------------------
@@ -872,45 +1015,37 @@ function store.set_price(activity, itemName, value)
     if (key == nil) then return; end
 
     put_price(activity, key, math.max(0, math.floor(tonumber(value) or 0)));
-    store.save();
 end
 
-local starter_missing = false;
-
-function store.starter()
-    if (starter_missing) then return nil; end
-
-    local ok, set = pcall(require, 'starter_prices');
-    if (not ok or type(set) ~= 'table' or type(set.prices) ~= 'table') then
-        starter_missing = true;
-        return nil;
-    end
-    return set;
-end
-
-function store.import_starter(only_unpriced)
-    local set = store.starter();
-    if (set == nil) then return 0; end
-
-    local auction = {};
-    for _, name in ipairs(set.auction or {}) do auction[name] = true; end
-
+local function import_set(set, only_unpriced)
     local count = 0;
-    for name, gil in pairs(set.prices) do
+    for name, gil in pairs(set) do
         local key  = resources.price_key(name);
         local home = data.PRICE_HOME[name];
-        if (key ~= nil and home ~= nil and type(gil) == 'number') then
+        if (key ~= nil and home ~= nil) then
             if (not only_unpriced or store.get_price(home, name) == 0) then
-                put_price(home, key, math.max(0, math.floor(gil)));
+                put_price(home, key, gil);
                 if (home ~= data.TOOL_KEY) then
-                    helm_settings.market[key] = auction[name] or nil;
+                    helm_settings.market[key] = nil;
                 end
                 count = count + 1;
             end
         end
     end
+    return count;
+end
+
+function store.import_starter(only_unpriced)
+    local count = import_set(data.NPC_PRICES, only_unpriced)
+                + import_set(data.TOOL_COSTS, only_unpriced);
     settings.save();
     return count;
+end
+
+function store.seed_prices()
+    if (not seed_due or not resources.scan_done()) then return; end
+    seed_due = false;
+    store.import_starter(true);
 end
 
 function store.price_of(itemName)
@@ -982,6 +1117,32 @@ end
 
 function store.priced_items(activity)
     return data.PRICE_ITEMS[activity] or T{};
+end
+
+function store.learned_items(activity)
+    local found = T{};
+    local pools = pool_all[data.POOLS];
+    if (pools == nil or not resources.scan_done()) then return found; end
+
+    local seen = {};
+    for _, block in ipairs(data.PRICE_BLOCKS) do
+        for _, name in ipairs(data.PRICE_ITEMS[block]) do
+            seen[resources.price_key(name) or name] = true;
+        end
+    end
+
+    for _, part in pairs(pools) do
+        for _, zone in pairs(part[activity] or EMPTY_LOG) do
+            for itemName in pairs(zone) do
+                local key = resources.price_key(itemName) or itemName;
+                if (not seen[key]) then
+                    seen[key] = true;
+                    found[#found + 1] = itemName;
+                end
+            end
+        end
+    end
+    return found;
 end
 
 function store.tool_price(activity)

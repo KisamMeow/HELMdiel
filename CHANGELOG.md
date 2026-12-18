@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-18
+
+### Added
+
+- **Zone drops are learned as you gather**, in a `pools.lua` all your
+  characters share and no reset touches.
+- **Hovering an item shows the lowest skill it has dropped at.**
+- **Gold Rush and Motherlode ores are learned from your runs.**
+- **Each activity's heading counts its tools in your inventory**, red when you
+  have none.
+- **Edit Prices lists every drop your pools learn**, so items new in 2.1 can be
+  priced.
+- **New characters start with NPC prices and tool costs**, every item on Vendor.
+
+### Changed
+
+- **The Opacity slider and the skill and price boxes save once when you let
+  go**, rather than on every change.
+- **Reset All Data is now Reset Data**, since your skill levels, prices and
+  pools survive it.
+- **Each heading shows your skill beside the activity**, leaving the right
+  for your tools.
+- **Import Starter Prices brings in NPC prices and tool costs**, with every
+  item on Vendor, instead of a set of auction house prices.
+
+### Removed
+
+- **Drop lists and node ores no longer ship with the addon.**
+- **Locked items and Findings**, since a learned list cannot know skill gates.
+
 ## [0.32.0] - 2026-12-17
 
 ### Added
@@ -1056,7 +1086,8 @@ Initial public release.
 - The rule that a gather decays *all* other zones for that activity was
   inferred from a two-zone observation.
 
-[Unreleased]: https://github.com/KisamMeow/HELMdiel/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/KisamMeow/HELMdiel/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/KisamMeow/HELMdiel/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/KisamMeow/HELMdiel/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/KisamMeow/HELMdiel/compare/v0.30.2...v0.31.0
 [0.30.2]: https://github.com/KisamMeow/HELMdiel/compare/v0.30.1...v0.30.2

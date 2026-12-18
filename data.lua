@@ -157,7 +157,6 @@ data.WINDOW_PADDING      = 8.0;
 
 -- Known drops you have not collected
 data.TIER_UNSEEN = { rank = 6, name = 'Not seen', color = data.COLOR_LOCKED };
-data.TIER_LOCKED = { rank = 7, name = 'Locked',   color = data.COLOR_LOCKED };
 
 -- Fatigue bar
 data.COLOR_BAR_BG   = { 0.22, 0.22, 0.26, 0.85 };
@@ -213,50 +212,6 @@ local FONT_NAMES = T{};
 for _, entry in ipairs(data.FONTS) do table.insert(FONT_NAMES, entry.name); end
 data.FONT_NAMES = FONT_NAMES;
 data.FONT_COMBO = combo_string(FONT_NAMES);
-
--- Known zone drops
-data.ZONE_ITEMS = T{
-    Harvesting = T{
-        [51] = T{},
-        [52] = T{},
-        [115] = T{},
-        [123] = T{},
-        [124] = T{},
-        [145] = T{},
-    },
-    Excavation = T{
-        [7] = T{},
-        [54] = T{},
-        [68] = T{},
-        [117] = T{},
-        [173] = T{},
-        [198] = T{},
-    },
-    Logging = T{
-        [2] = T{},
-        [24] = T{},
-        [25] = T{},
-        [65] = T{},
-        [79] = T{},
-        [101] = T{},
-        [104] = T{},
-        [118] = T{},
-        [123] = T{},
-        [124] = T{},
-        [140] = T{},
-    },
-    Mining = T{
-        [11] = T{},
-        [12] = T{},
-        [61] = T{},
-        [62] = T{},
-        [142] = T{},
-        [143] = T{},
-        [172] = T{},
-        [196] = T{},
-        [205] = T{},
-    },
-};
 
 data.RARITY_TIERS = T{
     { rank = 1, name = 'Common',         min_pct = 20,
@@ -361,21 +316,6 @@ data.PROC_ABILITIES = T{
     },
 };
 
--- Gold Rush repeats
-data.GOLD_RUSH_ITEMS = T{
-    Mining = T{
-        [11] = {},
-        [12] = {},
-        [61] = {},
-        [62] = {},
-        [142] = {},
-        [143] = {},
-        [172] = {},
-        [196] = {},
-        [205] = {},
-    },
-};
-
 -- Tool breaks
 data.BREAK_PATTERNS = T{
     Harvesting = T{ 'sickle breaks' },
@@ -397,16 +337,15 @@ data.SKILL_MARKER        = 'skill has increased';
 data.SKILL_VALUE_DECIMAL = 'raising it to (%d+%.%d+)';
 data.SKILL_VALUE_INTEGER = 'raising it to (%d+)';
 data.SKILL_MAX           = 60;
-data.REPORT_TO           = 'Masuru on the HorizonXI Discord';
-data.REPORT_FINDINGS     = false;
 data.POOLS               = '2.1';
+data.POOL_FILE           = 'pools.lua';
 
 data.CHARACTER_KEYS = T{ 'fatigue', 'fatigued', 'item_log', 'skill',
                          'skillups', 'attempts', 'successes', 'spoils',
                          'since_skillup', 'procs', 'breaks', 'goldrush',
                          'session_goldrush', 'tool_breaks', 'lifetime',
                          'session_log', 'zone_time', 'zone_timed',
-                         'stop_fired', 'stop_outof', 'findings' };
+                         'stop_fired', 'stop_outof' };
 data.SESSION_KEYS   = T{ 'skillups', 'attempts', 'successes', 'spoils',
                          'since_skillup', 'tool_breaks', 'session_log',
                          'session_goldrush' };
@@ -444,6 +383,10 @@ data.HELM_PACKET    = 0x36;
 data.RENDER_VISIBLE = 0x200;
 data.NODE_WINDOW_SECONDS = 3.0;
 data.REPEAT_WINDOW_SECONDS = 30.0;
+
+-- Tools carried
+data.INVENTORY_BAG     = 0;
+data.INVENTORY_SECONDS = 1.0;
 
 data.CONFIRM_LABEL   = 'Confirm?';
 data.CONFIRM_SECONDS = 3.0;
@@ -679,7 +622,7 @@ data.NPC_PRICES = T{
 
 -- Tool costs
 data.TOOL_COSTS = T{
-    ['Hatchet'] = 450,
+    ['Hatchet'] = 344,
     ['Pickaxe'] = 180,
     ['Sickle']  = 400,
 };
@@ -771,14 +714,6 @@ for _, activity in ipairs(data.ACTIVITIES) do
         named[name] = true;
         table.insert(names, name);
     end
-    for _, entries in pairs(data.ZONE_ITEMS[activity] or T{}) do
-        for _, entry in ipairs(entries) do
-            if (not named[entry.name]) then
-                named[entry.name] = true;
-                table.insert(names, entry.name);
-            end
-        end
-    end
 
     local legacy = T{};
     for _, name in ipairs(data.LEGACY_ITEMS[activity]) do
@@ -806,9 +741,12 @@ data.ACTIVITY_TOOLS = T{
     Mining     = 'Pickaxe',
 };
 
+data.TOOL_HEADS = T{};
+
 local TOOL_NAMES, tooled = T{}, T{};
 for _, activity in ipairs(data.ACTIVITIES) do
     local tool = data.ACTIVITY_TOOLS[activity];
+    data.TOOL_HEADS[activity] = tool:upper() .. 'S';
     if (not tooled[tool]) then
         tooled[tool] = true;
         table.insert(TOOL_NAMES, tool);
